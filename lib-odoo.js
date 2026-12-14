@@ -1,7 +1,7 @@
 /* Odoo copy: there is no Claude database here. Additions, edits and removals are sent to a
    Google Apps Script that saves each one as a file in a Google Drive folder for review.
    The sender sees their own changes in this browser until they are added to the main library. */
-const KRL_DATA=document.currentScript.src.replace(/lib-odoo\.js.*$/,'studies.json');
+const KRL_DATA=document.currentScript.dataset.data||document.currentScript.src.replace(/lib-odoo\.js.*$/,'studies.json');
 const KRL_HOOK='https://script.google.com/macros/s/AKfycbwrVUcNMIgEGuCez5kEW-186WC8ph9Q3jFhLRPwIKk_xTpMQ_zf_tvmJWSw6sqwccWG/exec';
 (()=>{
  const KEY='krl-odoo-sent';
@@ -47,7 +47,7 @@ gone:['This study is not in the library. It may have been removed.','هذه ال
 fnote:['This figure was drawn for the library from the study’s abstract. It is not taken from the paper.','أُعدّ هذا الرسم للمكتبة من ملخّص الدراسة، وليس منقولًا من البحث نفسه.','ئەم وێنەیە بۆ کتێبخانەکە لە پوختەی توێژینەوەکەوە کێشراوە، لە توێژینەوەکە خۆی وەرنەگیراوە.']});
 const TOPIC={architecture:['Architecture','العمارة','تەلارسازی'],design:['Design and visual art','التصميم والفنون البصرية','دیزاین و هونەری بینراو'],textiles:['Textiles and dress','النسيج والأزياء','چنین و جلوبەرگ'],craft:['Craft and objects','الحِرف والأدوات','پیشەی دەستی و کەلوپەل'],music:['Music and oral tradition','الموسيقى والتراث الشفهي','مۆسیقا و ئەدەبی زارەکی'],language:['Language and literature','اللغة والأدب','زمان و ئەدەب'],society:['History and society','التاريخ والمجتمع','مێژوو و کۆمەڵگە'],other:['Other','أخرى','هیتر']};
 const TYPE={article:['Journal article','مقالة علمية','وتاری گۆڤار'],thesis:['Thesis','رسالة جامعية','تێزی زانکۆ'],book:['Book or chapter','كتاب أو فصل','کتێب یان بەش'],report:['Report','تقرير','ڕاپۆرت'],field:['Field notes or interview','ملاحظات ميدانية أو مقابلة','تێبینیی مەیدانی یان چاوپێکەوتن'],other:['Other','أخرى','هیتر']};
-const SORT={new:['Newest first','الأحدث أولًا','نوێترین'],old:['Oldest first','الأقدم أولًا','کۆنترین'],title:['Title','العنوان','ناونیشان']};
+const SORT={new:['Newest first','الأحدث أولًا','نوێترین'],old:['Oldest first','الأقدم أولًا','کۆنترین'],title:['Title','العنوان','ناونیشان'],cited:['Most cited','الأكثر استشهادًا','زۆرترین ئاماژەپێکراو']};
 const F=['title','authors','topic','type','year','venue','summary','ar','ku','abs','keys','url'];
 let L=+mem.get('krl-lang')||0;if(!(L in [0,1,2]))L=0;
 let rows=[],state='load',db=null,assets=null,write=null,cur=null,ask=null,up=null;
@@ -153,10 +153,36 @@ const fig=r=>{if(!r._f)return '';const [k,c]=r._f,n=c.length;
  return `<figure class="fig">${c.map((x,i)=>(i?k==='seq'||k==='hub'&&i===1||k==='sum'&&i===n-1?ARW:k==='vs'?LN:k==='sum'?PL:'':'')+`<div class="cel">${svg(x[0])}<span>${esc(x[1][L])}</span></div>`).join('')}</figure>`};
 I.bars='<path d="M6 4v40"/><path class="a" d="M6 8h34v8H6zM6 20h22v8H6zM6 32h12v8H6z"/>';
 const TI={architecture:'house',design:'palette',textiles:'rug',craft:'pot',music:'note',language:'book',society:'people',other:'globe'};
+
+/* reliability: journal rank (Scopus SJR via SCImago), journal citation average (OpenAlex), times cited (OpenAlex) and citation statements (scite); stored per study in rel */
+const RL={A:['High','عالية','بەرز'],B:['Good','جيدة','باش'],C:['Limited','محدودة','سنووردار'],'':['Not rated','غير مقيَّمة','هەڵنەسەنگێنراو']};
+Object.assign(T,{relf:['Reliability','الموثوقية','متمانەپێکراوی'],rall:['All levels','كل المستويات','هەموو ئاستەکان'],rel:['How reliable is this source?','ما مدى موثوقية هذا المصدر؟','ئەم سەرچاوەیە چەند متمانەپێکراوە؟'],
+rJ:['Journal','المجلة','گۆڤار'],rS:['Scopus rank (SCImago 2025)','تصنيف سكوبس (SCImago 2025)','پلەی سکۆپەس (SCImago 2025)'],rO:['Journal citation average (OpenAlex)','متوسط استشهادات المجلة (OpenAlex)','تێکڕای ئاماژەپێکردنی گۆڤار (OpenAlex)'],rC:['Times this study was cited','عدد مرات الاستشهاد بهذه الدراسة','ژمارەی ئاماژەپێکردن بەم توێژینەوەیە'],rT:['Citation statements (scite)','عبارات الاستشهاد (scite)','ڕستەکانی ئاماژەپێکردن (scite)'],
+rQ:['{q} · SJR {s} · {c} citations per paper over 2 years','{q} · SJR {s} · {c} استشهاد لكل بحث خلال سنتين','{q} · SJR {s} · {c} ئاماژە بۆ هەر توێژینەوەیەک لە ٢ ساڵدا'],rQn:['Not ranked in Scopus','غير مصنّفة في سكوبس','لە سکۆپەس پلەی نییە'],rQx:['Indexed in Scopus, no quartile · SJR {s}','مفهرسة في سكوبس دون ربيع · SJR {s}','لە سکۆپەس تۆمارکراوە، بێ چارەک · SJR {s}'],
+rOv:['{m} citations per paper over 2 years · h-index {h}','{m} استشهاد لكل بحث خلال سنتين · مؤشر h ‏{h}','{m} ئاماژە بۆ هەر توێژینەوەیەک لە ٢ ساڵدا · h-index ‏{h}'],rDo:['Listed in DOAJ','مدرجة في DOAJ','لە DOAJ تۆمارکراوە'],
+rCv:['{n} (OpenAlex)','{n} (OpenAlex)','{n} (OpenAlex)'],rTv:['{a} supporting · {b} contrasting · {c} mentioning, in {p} citing publications','{a} داعمة · {b} معارضة · {c} مُشيرة، في {p} منشورًا مستشهِدًا','{a} پشتگیر · {b} دژ · {c} ئاماژە، لە {p} بڵاوکراوەدا'],rTn:['Not in scite’s index','غير موجودة في فهرس scite','لە پێڕستی scite دا نییە'],rNo:['No data found','لا توجد بيانات','هیچ داتایەک نەدۆزرایەوە'],
+wQ:['Published in a journal ranked {q} in Scopus.','منشورة في مجلة من الربيع {q} في سكوبس.','لە گۆڤارێکی {q}ی سکۆپەسدا بڵاوکراوەتەوە.'],wC:['Cited {n} times by other studies.','استُشهد بها {n} مرة في دراسات أخرى.','{n} جار لە توێژینەوەی تردا ئاماژەی پێکراوە.'],wS:['Published in a journal indexed in Scopus.','منشورة في مجلة مفهرسة في سكوبس.','لە گۆڤارێکی تۆمارکراوی سکۆپەسدا بڵاوکراوەتەوە.'],wD:['Published in a journal listed in DOAJ, which checks open-access journals for peer review.','منشورة في مجلة مدرجة في DOAJ الذي يتحقق من التحكيم في مجلات الوصول المفتوح.','لە گۆڤارێکی DOAJ دا بڵاوکراوەتەوە کە هەڵسەنگاندنی زانستیی گۆڤارە کراوەکان دەپشکنێت.'],wM:['The journal’s papers are cited at least once each on average.','تُستشهد أبحاث المجلة مرة واحدة على الأقل في المتوسط.','توێژینەوەکانی گۆڤارەکە بە تێکڕا لانیکەم یەک جار ئاماژەیان پێدەکرێت.'],wTh:['A university thesis, examined before the degree was given.','رسالة جامعية نوقشت قبل منح الشهادة.','تێزێکی زانکۆیە کە پێش بەخشینی بڕوانامە تاوتوێ کراوە.'],wBk:['A book or chapter from a known publisher.','كتاب أو فصل من ناشر معروف.','کتێب یان بەشێک لە بڵاوکەرەوەیەکی ناسراو.'],wL:['The journal is not ranked in Scopus or listed in DOAJ, and the study has been cited fewer than 5 times. Read it with more care.','المجلة غير مصنّفة في سكوبس وغير مدرجة في DOAJ، واستُشهد بالدراسة أقل من 5 مرات. اقرأها بحذر أكبر.','گۆڤارەکە لە سکۆپەس پلەی نییە و لە DOAJ دا نییە، و کەمتر لە ٥ جار ئاماژەی پێکراوە. بە وریاییەوە بیخوێنەرەوە.'],wN:['No journal or citation data was found for this study.','لم يُعثر على بيانات للمجلة أو الاستشهادات لهذه الدراسة.','هیچ داتایەکی گۆڤار یان ئاماژەپێکردن بۆ ئەم توێژینەوەیە نەدۆزرایەوە.'],
+rnote2:['Impact Factor (Clarivate) and CiteScore (Scopus) are paid or sign-in-only, so this library uses SCImago’s SJR, which is worked out from the same Scopus data, with open citation counts from OpenAlex and scite. Levels: High = Scopus Q1–Q2 or cited 25+ times; Good = other Scopus journals, DOAJ journals, journals averaging 1+ citation per paper, university theses, books, or cited 5+ times; Limited = the rest. Checked 14 December 2026. A level describes where a study appeared and how often it is cited, not whether each claim in it is right.','معامل التأثير (Clarivate) وCiteScore (سكوبس) بيانات مدفوعة أو تتطلب تسجيل الدخول، لذا تستخدم المكتبة مؤشر SJR من SCImago المحسوب من بيانات سكوبس نفسها، مع أعداد الاستشهادات المفتوحة من OpenAlex وscite. المستويات: عالية = سكوبس Q1–Q2 أو استُشهد بها 25 مرة فأكثر؛ جيدة = مجلات سكوبس الأخرى ومجلات DOAJ والمجلات التي يتجاوز متوسطها استشهادًا واحدًا لكل بحث والرسائل الجامعية والكتب أو ما استُشهد به 5 مرات فأكثر؛ محدودة = الباقي. فُحصت في 14 كانون الأول 2026. يصف المستوى مكان نشر الدراسة وعدد الاستشهادات بها، لا صحة كل ما تقوله.','Impact Factor (Clarivate) و CiteScore (Scopus) پارەیین یان چوونەژوورەوە پێویستە، بۆیە ئەم کتێبخانەیە SJRی SCImago بەکاردەهێنێت کە لە هەمان داتای سکۆپەسەوە دەژمێردرێت، لەگەڵ ژمارەی ئاماژەپێکردنی کراوە لە OpenAlex و scite. ئاستەکان: بەرز = سکۆپەس Q1–Q2 یان ٢٥+ جار ئاماژەپێکراو؛ باش = گۆڤارەکانی تری سکۆپەس، گۆڤارەکانی DOAJ، ئەو گۆڤارانەی تێکڕایان ١+ ئاماژەیە، تێزی زانکۆ، کتێب، یان ٥+ جار ئاماژەپێکراو؛ سنووردار = ئەوانی تر. لە ١٤ی کانوونی یەکەمی ٢٠٢٦ پشکنراوە. ئاست باس لە شوێنی بڵاوبوونەوە و ژمارەی ئاماژەپێکردن دەکات، نەک ڕاستیی هەموو قسەیەکی ناوی.'],
+byRel:['How reliable the sources are','مدى موثوقية المصادر','سەرچاوەکان چەند متمانەپێکراون'],rnote:['Select a level to list its studies. Each study page shows the numbers behind its level.','اختر مستوى لعرض دراساته. تعرض صفحة كل دراسة الأرقام التي بُني عليها مستواها.','ئاستێک هەڵبژێرە بۆ بینینی توێژینەوەکانی. پەڕەی هەر توێژینەوەیەک ئەو ژمارانە پیشان دەدات کە ئاستەکەی لەسەر دانراوە.'],topc:['Most cited studies','الدراسات الأكثر استشهادًا','زۆرترین توێژینەوەی ئاماژەپێکراو']});
+const rlv=r=>{const l=r.rel?.l;return l==='A'||l==='B'||l==='C'?l:''},cites=r=>Math.max(r.rel?.c||0,(r.rel?.s||[])[3]||0);
+const rbadge=r=>{const l=rlv(r);return `<span class="rb r${l||'_'}">${esc(RL[l][L])}</span>`};
+const dec=n=>(+n).toLocaleString(L?'ar-u-nu-arab':'en',{minimumFractionDigits:2,maximumFractionDigits:2});
+const fill=(k,o)=>t(k).replace(/\{(\w)\}/g,(_,x)=>o[x]);
+const rwhy=r=>{const e=r.rel||{},l=rlv(r),c=cites(r);
+ if(l==='A')return /Q[12]/.test(e.q||'')?fill('wQ',{q:e.q}):fill('wC',{n:num(c)});
+ if(l==='B')return e.sc?(e.q?fill('wQ',{q:e.q}):t('wS')):e.doaj?t('wD'):c>=5?fill('wC',{n:num(c)}):(e.m2||0)>=1?t('wM'):r.type==='thesis'?t('wTh'):r.type==='book'?t('wBk'):t('wS');
+ return l==='C'?t('wL'):t('wN')};
+const relsec=r=>{const e=r.rel||{},rows2=[];
+ if(e.j)rows2.push([t('rJ'),`<bdi>${esc(e.j)}</bdi>${e.doaj?`<span class="tag">${esc(t('rDo'))}</span>`:''}`]);
+ if(e.j||e.sc)rows2.push([t('rS'),esc(e.sc?(e.q?fill('rQ',{q:e.q,s:dec(e.sjr),c:dec(e.cpd)}):fill('rQx',{s:dec(e.sjr)})):t('rQn'))]);
+ if(e.m2!=null)rows2.push([t('rO'),esc(fill('rOv',{m:dec(e.m2),h:num(e.h||0)}))]);
+ if(e.c!=null)rows2.push([t('rC'),esc(fill('rCv',{n:num(e.c)}))]);
+ if(e.s!==undefined||e.c!=null)rows2.push([t('rT'),esc(e.s?fill('rTv',{a:num(e.s[0]),b:num(e.s[1]),c:num(e.s[2]),p:num(e.s[3])}):t('rTn'))]);
+ return `<section class="rel"><h2>${esc(t('rel'))}</h2><p class="why">${rbadge(r)}${esc(rwhy(r))}</p>${rows2.length?`<dl>${rows2.map(([a,b])=>`<dt>${esc(a)}</dt><dd>${b}</dd>`).join('')}</dl>`:''}<small>${esc(t('rnote2'))}</small></section>`};
 const tp=r=>Object.hasOwn(TOPIC,r.topic)?r.topic:'other',newer=(a,b)=>(+b.year||0)-(+a.year||0)||(+b.createdAt||0)-(+a.createdAt||0);
 /* small icons in lists, the full labelled figure on the study's own page */
 const mini=r=>{if(!r._f)return '<span></span>';const [k,c]=r._f;return `<span class="mini" aria-hidden="true">${(k==='pct'||k==='num'?['bars']:[...new Set(c.map(x=>x[0]))]).map(svg).join('')}</span>`};
-const item=r=>`<li><a class="it" href="#study-${esc(r.id)}"><span class="yr">${esc(r.year)}</span><span><b dir="auto">${esc(r.title)}</b><small><bdi>${esc(r.authors)}</bdi> · ${esc(lab(TOPIC,r.topic))}</small></span>${mini(r)}</a></li>`;
+const item=r=>`<li><a class="it" href="#study-${esc(r.id)}"><span class="yr">${esc(r.year)}</span><span><b dir="auto">${esc(r.title)}</b><small><bdi>${esc(r.authors)}</bdi> · ${esc(lab(TOPIC,r.topic))} · ${rbadge(r)}</small></span>${mini(r)}</a></li>`;
 /* pages: #home, #studies, #subject-…, #numbers, #study-… */
 const PER=12;let shown=PER,at0='',fwd=false;const pos={};
 const here=()=>{let h='';try{h=decodeURIComponent(location.hash.slice(1))}catch{}
@@ -179,15 +205,15 @@ for(const k in SUBS)for(const d of SUBS[k])d[1]=new RegExp(d[1]);
 const SALL=['All','الكل','هەمووی'],SMORE=['Other topics','مواضيع أخرى','بابەتی تر'];let SB='';
 const sbOf=r=>r._b??=((SUBS[tp(r)]||[]).find(d=>d[1].test((r.title+' '+(r.keys||'')).toLowerCase()))||['more'])[0];
 const sbLab=(k,b)=>b==='more'?SMORE[L]:((SUBS[k]||[]).find(d=>d[0]===b)||[,,'','',''])[2+L];
-const vlist=()=>{const w=norm($('q').value).split(/\s+/).filter(Boolean),f=$('f').value,so=$('so').value;
- const ins=rows.filter(r=>(!f||tp(r)===f)&&w.every(x=>r._s.includes(x))),out=ins.filter(r=>!f||!SB||sbOf(r)===SB).sort((a,b)=>so==='title'?String(a.title).localeCompare(String(b.title)):so==='old'?(+a.year||9999)-(+b.year||9999):newer(a,b));
+const vlist=()=>{const w=norm($('q').value).split(/\s+/).filter(Boolean),f=$('f').value,so=$('so').value,rf=$('rf').value;
+ const ins=rows.filter(r=>(!f||tp(r)===f)&&(!rf||rlv(r)===(rf==='_'?'':rf))&&w.every(x=>r._s.includes(x))),out=ins.filter(r=>!f||!SB||sbOf(r)===SB).sort((a,b)=>so==='title'?String(a.title).localeCompare(String(b.title)):so==='cited'?cites(b)-cites(a)||newer(a,b):so==='old'?(+a.year||9999)-(+b.year||9999):newer(a,b));
  const sc={};if(f)for(const r of ins){const b=sbOf(r);sc[b]=(sc[b]||0)+1}
  $('chips').hidden=!f||!rows.length;$('chips').innerHTML=f?[['',ins.length],...(SUBS[f]||[]).map(d=>[d[0],sc[d[0]]||0]),['more',sc.more||0]].filter(([b,n])=>!b||n||b===SB).map(([b,n])=>`<a href="#subject-${f}${b?'.'+b:''}"${b===SB?' aria-current="true"':''}>${esc(b?sbLab(f,b):SALL[L])} <b>${num(n)}</b></a>`).join(''):'';$('count').textContent=!rows.length?'':(f?TOPIC[f][L]+(SB?' › '+sbLab(f,SB):'')+(L?'، ':', '):'')+(out.length===1?t('one'):t('n').replace('{n}',num(out.length)));
  say('note',state0()||(out.length?'':'none'));$('list').innerHTML=out.slice(0,shown).map(item).join('');$('more').hidden=out.length<=shown};
 const vstudy=id=>{const r=rows.find(r=>r.id===id),o=$('vstudy');
  if(!r){o.innerHTML=`<main class="in pg"><p class="msg">${esc(t(state==='load'?'load':state0()==='off'?'off':'gone'))}</p><a class="btn" href="#studies" data-new>${esc(t('alls'))}</a></main>`;return}
  const s=[r.summary,r.ar||r.summary,r.ku||r.summary][L],h=href(r),k=tp(r),f=fig(r),rel=rows.filter(x=>x.id!==r.id&&tp(x)===k).sort(newer).slice(0,3),d=`data-id="${esc(r.id)}"`;
- o.innerHTML=`<main><div class="in head"><a href="#subject-${k}" data-new>${esc(TOPIC[k][L])}</a><a class="sub" href="#subject-${k}.${sbOf(r)}" data-new>${esc(sbLab(k,sbOf(r)))}</a><h1 dir="auto">${esc(r.title)}</h1><p class="by"><bdi>${esc(r.authors)}</bdi></p><p class="meta">${[r.year,r.venue].filter(Boolean).map(x=>`<bdi>${esc(x)}</bdi> · `).join('')}${esc(lab(TYPE,r.type))}</p>${s?`<p class="sum" dir="auto">${esc(s)}</p>`:''}${r.abs?`<section class="abs"><h2>${esc(t('abs'))}</h2><p dir="auto">${esc(r.abs)}</p>${r.absBy==='lib'?`<small>${esc(t('absn'))}</small>`:''}</section>`:''}<div class="acts">${h?`<a class="btn main" href="${esc(h)}" target="_blank" rel="noopener">${esc(t('src'))}</a>`:''}${/^[\w.-]+$/.test(r.pdf||'')?`<a class="btn" href="/_blob/${esc(r.pdf)}" target="_blank" rel="noopener">${esc(t('open'))}</a>`:''}<button type="button" data-do="cite" ${d}>${esc(t('cite'))}</button>${db&&write!==false?`<button type="button" data-do="edit" ${d}>${esc(t('edit'))}</button><button type="button" data-do="del" ${d}${ask===r.id?' class="main"':''}>${esc(t(ask===r.id?'sure':'del'))}</button>`:''}</div></div>
+ o.innerHTML=`<main><div class="in head"><a href="#subject-${k}" data-new>${esc(TOPIC[k][L])}</a><a class="sub" href="#subject-${k}.${sbOf(r)}" data-new>${esc(sbLab(k,sbOf(r)))}</a><h1 dir="auto">${esc(r.title)}</h1><p class="by"><bdi>${esc(r.authors)}</bdi></p><p class="meta">${[r.year,r.venue].filter(Boolean).map(x=>`<bdi>${esc(x)}</bdi> · `).join('')}${esc(lab(TYPE,r.type))}</p>${s?`<p class="sum" dir="auto">${esc(s)}</p>`:''}${r.abs?`<section class="abs"><h2>${esc(t('abs'))}</h2><p dir="auto">${esc(r.abs)}</p>${r.absBy==='lib'?`<small>${esc(t('absn'))}</small>`:''}</section>`:''}${relsec(r)}<div class="acts">${h?`<a class="btn main" href="${esc(h)}" target="_blank" rel="noopener">${esc(t('src'))}</a>`:''}${/^[\w.-]+$/.test(r.pdf||'')?`<a class="btn" href="/_blob/${esc(r.pdf)}" target="_blank" rel="noopener">${esc(t('open'))}</a>`:''}<button type="button" data-do="cite" ${d}>${esc(t('cite'))}</button>${db&&write!==false?`<button type="button" data-do="edit" ${d}>${esc(t('edit'))}</button><button type="button" data-do="del" ${d}${ask===r.id?' class="main"':''}>${esc(t(ask===r.id?'sure':'del'))}</button>`:''}</div></div>
  ${f?`<section class="band cov"><div class="in"><h2>${esc(t('covers'))}</h2>${f}<p>${esc(t('fnote'))}</p></div></section>`:''}</main>${rel.length?`<section class="in pg"><h2>${esc(t('also').replace('{s}',TOPIC[k][L]))}</h2><ul>${rel.map(item).join('')}</ul></section>`:''}`};
 const list=()=>{const [v,x,y]=here();SB=v==='list'&&x&&y?y:'';for(const n of ['home','list','numbers','study'])$('v'+n).hidden=n!==v;
  for(const a of $('nav').children)a.toggleAttribute('aria-current',a.getAttribute('href')===({home:'#home',list:'#studies',numbers:'#numbers'})[v]);
@@ -270,7 +296,10 @@ const vmore=()=>{if(!rows.length)return;
  const ty={};for(const r of rows){const k=Object.hasOwn(TYPE,r.type)?r.type:'other';ty[k]=(ty[k]||0)+1}
  $('types').innerHTML=hbars(Object.entries(ty).sort((a,b)=>b[1]-a[1]),k=>TYPE[k][L]);
  const lg={};for(const r of rows){const k=(/Written in ([A-Z][a-z]+)/.exec(r.summary||'')||[0,'English'])[1];lg[k]=(lg[k]||0)+1}
- $('langsc').innerHTML=hbars(Object.entries(lg).sort((a,b)=>b[1]-a[1]),k=>(LANG[k]||[k,k,k])[L])};
+ $('langsc').innerHTML=hbars(Object.entries(lg).sort((a,b)=>b[1]-a[1]),k=>(LANG[k]||[k,k,k])[L]);
+ const rc={A:0,B:0,C:0,'':0};for(const r of rows)rc[rlv(r)]++;const rm=Math.max(1,...Object.values(rc));
+ $('relc').innerHTML=['A','B','C',''].map(k=>`<a class="bar" href="#studies" data-new data-rel="${k||'_'}"><span>${rbadge({rel:{l:k}})}</span><span class="trk"><i style="width:${(rc[k]/rm*84).toFixed(1)}%"></i>${num(rc[k])}</span></a>`).join('');
+ $('topc').innerHTML=[...rows].sort((a,b)=>cites(b)-cites(a)).slice(0,5).map(item).join('')};
 const bpick=g=>{const k=g.dataset.th;bsel=bsel===k?'':k;vmore();if(bsel)$('bsel').scrollIntoView({behavior:'smooth',block:'nearest'})};
 $('bub').addEventListener('click',e=>{const g=e.target.closest('g[data-th]');if(g)bpick(g)});
 $('bub').addEventListener('keydown',e=>{const g=e.target.closest('g[data-th]');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();bpick(g);$('bub').querySelector(`g[data-th="${g.dataset.th}"]`)?.focus()}});
@@ -285,13 +314,15 @@ const lang=()=>{const h=document.documentElement;h.lang=['en','ar','ckb'][L];h.d
  for(const e of document.querySelectorAll('[data-t]'))e.textContent=t(e.dataset.t);
  for(const b of $('langs').children)b.setAttribute('aria-pressed',String(+b.dataset.l===L));
  for(const [i,m,a] of [['f',TOPIC,1],['so',SORT],['i-topic',TOPIC],['i-type',TYPE]]){const v=$(i).value;$(i).innerHTML=opts(m,a);if(v)$(i).value=v}
+ {const v=$('rf').value;$('rf').innerHTML=`<option value="">${esc(t('rall'))}</option>`+['A','B','C','_'].map(k=>`<option value="${k}">${esc(RL[k==='_'?'':k][L])}</option>`).join('');$('rf').value=v}
  list()};
 $('langs').addEventListener('click',e=>{const b=e.target.closest('button');if(b){L=+b.dataset.l;mem.set('krl-lang',L);lang()}});
 addEventListener('scroll',()=>{if(location.hash===at0)pos[at0]=scrollY},{passive:true});at0=location.hash;
 addEventListener('click',e=>{const a=e.target.closest?.('a[href^="#"]');if(!a)return;fwd=true;if('new' in a.dataset){$('q').value='';shown=PER;if(a.getAttribute('href')===location.hash)list()}if(a.getAttribute('href')===location.hash){fwd=false;scrollTo(0,0)}});
 addEventListener('hashchange',()=>{const was=$('vlist').hidden;ask=null;at0=location.hash;list();if(was||$('vlist').hidden)scrollTo(0,fwd?0:pos[at0]||0);fwd=false});
 $('hs').addEventListener('submit',e=>{e.preventDefault();$('q').value=$('hq').value;shown=PER;fwd=true;location.hash='studies'});
-for(const i of ['q','so'])$(i).addEventListener('input',()=>{shown=PER;list()});
+for(const i of ['q','so','rf'])$(i).addEventListener('input',()=>{shown=PER;list()});
+$('relc').addEventListener('click',e=>{const a=e.target.closest('a[data-rel]');if(a){$('rf').value=a.dataset.rel;$('f').value='';shown=PER}});
 $('f').addEventListener('input',()=>{shown=PER;location.hash=$('f').value?'subject-'+$('f').value:'studies'});
 $('more').addEventListener('click',()=>{const n=shown;shown+=PER;list();$('list').children[n]?.firstChild.focus({preventScroll:true})});
 $('add').addEventListener('click',()=>form());$('no').addEventListener('click',()=>$('dlg').close());
